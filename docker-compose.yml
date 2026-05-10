@@ -1,0 +1,13 @@
+services:
+  tamrini:
+    build: .
+    container_name: tamrini-app
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - PORT=3002
+      - DB_HOST=localhost
+      - DB_PORT=5434
+      - DB_NAME=tamrini
+      - DB_USER=tamrini_user
+      - DB_PASSWORD=tamrini1234
