@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { verifyToken } from './auth';
 
 const pool = new Pool({
   host: process.env.DB_HOST || 'localhost',
@@ -12,3 +13,11 @@ const pool = new Pool({
 });
 
 export default pool;
+
+// Identity comes from a server-signed Bearer token — never from a
+// client-supplied id. A forged or tampered token yields null.
+export function getUserId(req: Request): number | null {
+  const auth = req.headers.get('authorization');
+  if (!auth || !auth.startsWith('Bearer ')) return null;
+  return verifyToken(auth.slice(7));
+}

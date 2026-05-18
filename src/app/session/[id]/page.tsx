@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { apiFetch, basePath, haptic, exerciseImg } from '@/lib/api';
 
 interface Exercise {
   id: number;
@@ -11,6 +12,7 @@ interface Exercise {
   name_en: string;
   group_id: number | null;
   muscle_group: string;
+  image: string | null;
   last_weight: string | null;
   last_reps: number | null;
 }
@@ -22,12 +24,22 @@ interface SetLog {
   weight_selected_at: string | null;
   reps_entered_at: string | null;
   saved: boolean;
+  is_pr?: boolean;
 }
 
 interface ExerciseGroup {
   sort_order: number;
   options: Exercise[];
   chosen: Exercise | null;
+}
+
+interface SavedSet {
+  exercise_id: number;
+  set_number: number;
+  weight_kg: string | number | null;
+  reps: number | null;
+  weight_selected_at: string | null;
+  reps_entered_at: string | null;
 }
 
 const MUSCLE_ICONS: Record<string, string> = {
@@ -39,27 +51,59 @@ export default function SessionPage() {
   const params = useParams();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const sessionId = params.id as string;
+  const rawId = params.id as string;
+  const [sessionId, setSessionId] = useState<string | null>(rawId === 'new' ? null : rawId);
   const dayId = searchParams.get('day');
 
   const [dayName, setDayName] = useState('');
   const [groups, setGroups] = useState<ExerciseGroup[]>([]);
-  const [setCount, setSetCount] = useState<4>(4);
+  const [setCount, setSetCount] = useState<number>(4);
   const [sets, setSets] = useState<Record<number, SetLog[]>>({});
   const [activeExercise, setActiveExercise] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [finishing, setFinishing] = useState(false);
-  const [showSetPicker, setShowSetPicker] = useState(true);
-  const setCountChosen = useRef(false);
+  const [confirmFinish, setConfirmFinish] = useState(false);
+  const [zoomImage, setZoomImage] = useState<{ src: string; alt: string } | null>(null);
+
+  // Rest timer
+  const REST_DURATION = 90; // seconds
+  const [restEndAt, setRestEndAt] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!restEndAt) return;
+    const tick = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(tick);
+  }, [restEndAt]);
+  const restRemaining = restEndAt ? Math.max(0, Math.ceil((restEndAt - now) / 1000)) : 0;
+  useEffect(() => {
+    if (restEndAt && restRemaining === 0) {
+      haptic(60);
+      setRestEndAt(null);
+    }
+  }, [restEndAt, restRemaining]);
 
   useEffect(() => {
     if (!dayId) return;
-    fetch(`/api/days/${dayId}/exercises`)
-      .then(r => r.json())
-      .then(({ day, exercises }: { day: { name_ar: string }, exercises: Exercise[] }) => {
+    Promise.all([
+      apiFetch(`/api/days/${dayId}/exercises`)
+        .then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+      rawId !== 'new'
+        ? apiFetch(`/api/sessions/${rawId}`)
+            .then(r => (r.ok ? r.json() : null))
+            .catch(() => null)
+        : Promise.resolve(null),
+      apiFetch('/api/users/me')
+        .then(r => r.ok ? r.json() : null)
+        .catch(() => null),
+    ])
+      .then(([{ day, exercises }, saved, userProfile]: [
+        { day: { name_ar: string }, exercises: Exercise[] },
+        { session?: { set_count?: number }, sets?: SavedSet[] } | null,
+        { set_count?: number } | null,
+      ]) => {
         setDayName(day.name_ar);
 
-        // Group by sort_order
         const groupMap = new Map<number, Exercise[]>();
         exercises.forEach(ex => {
           const g = groupMap.get(ex.sort_order) || [];
@@ -67,27 +111,54 @@ export default function SessionPage() {
           groupMap.set(ex.sort_order, g);
         });
 
+        const savedSets = saved?.sets ?? [];
+        const savedByExercise = new Map<number, SavedSet[]>();
+        savedSets.forEach(s => {
+          const arr = savedByExercise.get(s.exercise_id) || [];
+          arr.push(s);
+          savedByExercise.set(s.exercise_id, arr);
+        });
+
+        // Use session's set_count if it exists, otherwise fall back to user setting
+        const effectiveCount = saved?.session?.set_count ?? userProfile?.set_count ?? 4;
+        setSetCount(effectiveCount);
+
         const grouped: ExerciseGroup[] = Array.from(groupMap.entries())
           .sort(([a], [b]) => a - b)
-          .map(([sort_order, options]) => ({
-            sort_order,
-            options,
-            chosen: options.length === 1 ? options[0] : null,
-          }));
+          .map(([sort_order, options]) => {
+            const chosen =
+              options.find(o => savedByExercise.has(o.id)) ??
+              (options.length === 1 ? options[0] : null);
+            return { sort_order, options, chosen };
+          });
 
         setGroups(grouped);
 
-        // Init sets for all single-option exercises
         const initSets: Record<number, SetLog[]> = {};
         grouped.forEach(g => {
-          if (g.chosen) {
-            initSets[g.chosen.id] = makeSets(4, g.chosen.last_weight);
-          }
+          if (!g.chosen) return;
+          const exSaved = savedByExercise.get(g.chosen.id);
+          const fresh = makeSets(effectiveCount, g.chosen.last_weight);
+          initSets[g.chosen.id] = exSaved
+            ? fresh.map(blank => {
+                const sv = exSaved.find(x => x.set_number === blank.set_number);
+                if (!sv) return blank;
+                return {
+                  set_number: blank.set_number,
+                  weight_kg: sv.weight_kg != null ? String(parseFloat(String(sv.weight_kg))) : '',
+                  reps: sv.reps != null ? String(sv.reps) : '',
+                  weight_selected_at: sv.weight_selected_at,
+                  reps_entered_at: sv.reps_entered_at,
+                  saved: true,
+                };
+              })
+            : fresh;
         });
         setSets(initSets);
         setLoading(false);
-      });
-  }, [dayId]);
+      })
+      .catch(() => { setLoadError(true); setLoading(false); });
+  }, [dayId, rawId]);
 
   function makeSets(count: number, lastWeight: string | null): SetLog[] {
     return Array.from({ length: count }, (_, i) => ({
@@ -98,20 +169,6 @@ export default function SessionPage() {
       reps_entered_at: null,
       saved: false,
     }));
-  }
-
-  function chooseSetCount(count: 3 | 4) {
-    setSetCount(count as 4);
-    setShowSetPicker(false);
-    setCountChosen.current = true;
-    // Update all initialized sets
-    setSets(prev => {
-      const updated: Record<number, SetLog[]> = {};
-      Object.entries(prev).forEach(([id, s]) => {
-        updated[Number(id)] = makeSets(count, s[0]?.weight_kg || null);
-      });
-      return updated;
-    });
   }
 
   function chooseExercise(groupIdx: number, exercise: Exercise) {
@@ -151,6 +208,7 @@ export default function SessionPage() {
   }, []);
 
   const saveSet = useCallback(async (exerciseId: number, setIdx: number) => {
+    haptic(15);
     setSets(prev => {
       const exSets = [...(prev[exerciseId] || [])];
       exSets[setIdx] = { ...exSets[setIdx], reps_entered_at: new Date().toISOString(), saved: true };
@@ -161,11 +219,27 @@ export default function SessionPage() {
     const s = exSets[setIdx];
     if (!s?.weight_kg && !s?.reps) return;
 
-    await fetch('/api/sets', {
+    setRestEndAt(Date.now() + REST_DURATION * 1000);
+
+    let sid = sessionId;
+    if (!sid) {
+      const created = await apiFetch('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ day_id: Number(dayId), set_count: setCount }),
+      });
+      if (!created.ok) return;
+      const session = await created.json();
+      sid = String(session.id);
+      setSessionId(sid);
+      router.replace(`${basePath}/session/${sid}?day=${dayId}`);
+    }
+
+    const res = await apiFetch('/api/sets', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        session_id: Number(sessionId),
+        session_id: Number(sid),
         exercise_id: exerciseId,
         set_number: setIdx + 1,
         weight_kg: s.weight_kg || null,
@@ -174,43 +248,51 @@ export default function SessionPage() {
         reps_entered_at: new Date().toISOString(),
       }),
     });
-  }, [sets, sessionId]);
+
+    if (res.ok) {
+      const data = await res.json();
+      if (data.is_pr) {
+        haptic(50);
+        setSets(prev => {
+          const exSets = [...(prev[exerciseId] || [])];
+          exSets[setIdx] = { ...exSets[setIdx], is_pr: true };
+          return { ...prev, [exerciseId]: exSets };
+        });
+      }
+    }
+  }, [sets, sessionId, dayId, setCount, router]);
 
   async function finishSession() {
+    haptic(30);
     setFinishing(true);
-    await fetch(`/api/sessions/${sessionId}`, { method: 'PATCH' });
-    router.push('/');
+    if (!sessionId) {
+      router.push(basePath || '/');
+      return;
+    }
+    await apiFetch(`/api/sessions/${sessionId}`, { method: 'PATCH' });
+    router.push(`${basePath}/history/${sessionId}?from=session`);
   }
 
   if (loading) {
     return (
-      <div className="min-h-dvh bg-black flex items-center justify-center">
-        <div className="text-gray-500 text-lg">جاري التحميل...</div>
-      </div>
+      <main className="min-h-dvh bg-black px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 16px)' }}>
+        <div className="h-14 bg-gray-900 rounded-2xl animate-pulse mb-4" />
+        <div className="space-y-4">
+          {[1, 2, 3, 4].map(i => (
+            <div key={i} className="h-20 bg-gray-900 rounded-2xl animate-pulse" />
+          ))}
+        </div>
+      </main>
     );
   }
 
-  // Set count picker
-  if (showSetPicker) {
+  if (loadError) {
     return (
-      <div className="min-h-dvh bg-black flex flex-col items-center justify-center px-6">
-        <div className="text-center mb-10">
-          <div className="text-5xl mb-4">🏋️</div>
-          <h1 className="text-2xl font-bold text-white mb-2">{dayName}</h1>
-          <p className="text-gray-400">كم سيت لكل تمرين؟</p>
-        </div>
-        <div className="flex gap-4 w-full max-w-xs">
-          {([3, 4] as const).map(n => (
-            <button
-              key={n}
-              onClick={() => chooseSetCount(n)}
-              className="flex-1 bg-gray-900 border-2 border-gray-700 rounded-2xl py-8 text-center active:scale-95 transition-transform active:border-blue-500"
-            >
-              <div className="text-4xl font-bold text-white mb-1">{n}</div>
-              <div className="text-gray-400 text-sm">سيتات</div>
-            </button>
-          ))}
-        </div>
+      <div className="min-h-dvh bg-black flex flex-col items-center justify-center gap-4">
+        <p className="text-gray-500">تعذر تحميل التمارين</p>
+        <button onClick={() => router.push(basePath || '/')} className="text-blue-400 text-sm">
+          العودة للرئيسية
+        </button>
       </div>
     );
   }
@@ -225,25 +307,36 @@ export default function SessionPage() {
   return (
     <main className="min-h-dvh bg-black pb-32" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 16px)' }}>
       {/* Header */}
-      <div className="sticky top-0 bg-black/90 backdrop-blur-md z-10 px-4 pt-2 pb-3 border-b border-white/5">
-        <div className="flex items-center justify-between">
-          <Link href="/" className="w-9 h-9 flex items-center justify-center">
-            <span className="text-gray-400 text-xl">‹</span>
+      <div className="sticky top-0 bg-black/85 backdrop-blur-xl z-10 px-4 pt-2 pb-3 border-b border-white/5">
+        <div className="flex items-center justify-between gap-3">
+          <Link href={basePath || '/'} className="w-11 h-11 -mr-2 flex items-center justify-center active:opacity-60">
+            <span className="text-gray-400 text-2xl">‹</span>
           </Link>
-          <div className="text-center">
-            <h1 className="text-base font-semibold text-white">{dayName}</h1>
-            <p className="text-xs text-gray-500">{completedGroups}/{totalGroups} تمرين</p>
+          <div className="flex-1 min-w-0 text-center">
+            <h1 className="text-lg font-semibold text-white truncate">{dayName}</h1>
+            <p className="text-xs text-gray-500 mt-0.5">{completedGroups} من {totalGroups} تمرين</p>
           </div>
-          <div className="w-9" />
-        </div>
-        {/* Progress bar */}
-        <div className="mt-2 h-1 bg-gray-800 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-blue-500 rounded-full transition-all duration-500"
-            style={{ width: `${totalGroups > 0 ? (completedGroups / totalGroups) * 100 : 0}%` }}
-          />
+          <ProgressRing completed={completedGroups} total={totalGroups} />
         </div>
       </div>
+
+      {/* Rest Timer Pill */}
+      {restEndAt && restRemaining > 0 && (
+        <div className="sticky top-[68px] z-10 px-4 pt-3 pointer-events-none">
+          <div className="pointer-events-auto mx-auto max-w-xs bg-blue-600/95 backdrop-blur-md rounded-full px-4 py-2.5 flex items-center justify-between gap-3 shadow-lg shadow-blue-500/30">
+            <span className="text-xl">⏱️</span>
+            <span className="text-white font-bold text-lg tabular-nums tracking-wide">
+              {String(Math.floor(restRemaining / 60)).padStart(2, '0')}:{String(restRemaining % 60).padStart(2, '0')}
+            </span>
+            <button
+              onClick={() => { haptic(8); setRestEndAt(null); }}
+              className="text-white/90 text-xs font-medium border-r border-white/25 pr-3 mr-0.5 active:opacity-60"
+            >
+              تخطّي
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Exercises */}
       <div className="px-4 mt-4 space-y-4">
@@ -261,6 +354,7 @@ export default function SessionPage() {
             onWeightChange={onWeightChange}
             onRepsChange={onRepsChange}
             onSaveSet={saveSet}
+            onZoom={(src, alt) => setZoomImage({ src, alt })}
           />
         ))}
       </div>
@@ -268,14 +362,54 @@ export default function SessionPage() {
       {/* Finish Button */}
       <div className="fixed bottom-0 left-0 right-0 px-4 pb-safe bg-gradient-to-t from-black via-black/95 to-transparent pt-6"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }}>
-        <button
-          onClick={finishSession}
-          disabled={finishing}
-          className="w-full bg-green-600 active:bg-green-700 disabled:bg-gray-700 text-white font-semibold text-lg py-4 rounded-2xl transition-colors"
-        >
-          {finishing ? 'جاري الحفظ...' : '✅ إنهاء التمرين'}
-        </button>
+        {confirmFinish ? (
+          <div className="flex gap-3">
+            <button
+              onClick={() => { haptic(8); setConfirmFinish(false); }}
+              className="flex-1 bg-gray-800 active:bg-gray-700 text-white font-semibold text-base py-4 rounded-2xl transition-colors duration-200"
+            >
+              إلغاء
+            </button>
+            <button
+              onClick={finishSession}
+              disabled={finishing}
+              className="flex-[2] bg-green-600 active:bg-green-700 disabled:bg-gray-800 disabled:text-gray-500 text-white font-semibold text-base py-4 rounded-2xl transition-colors duration-200"
+            >
+              {finishing ? 'جاري الحفظ...' : 'تأكيد الإنهاء ✓'}
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => { haptic(10); setConfirmFinish(true); }}
+            className="w-full bg-green-600 active:bg-green-700 text-white font-semibold text-lg py-4 rounded-2xl transition-colors duration-200"
+          >
+            ✅ إنهاء التمرين
+          </button>
+        )}
       </div>
+
+      {/* Image lightbox */}
+      {zoomImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setZoomImage(null)}
+        >
+          <img
+            src={zoomImage.src}
+            alt={zoomImage.alt}
+            className="max-w-full max-h-full rounded-2xl bg-white"
+            onClick={e => e.stopPropagation()}
+          />
+          <button
+            onClick={() => setZoomImage(null)}
+            aria-label="إغلاق"
+            className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/10 backdrop-blur flex items-center justify-center text-white text-xl active:bg-white/20"
+            style={{ top: 'calc(env(safe-area-inset-top) + 16px)' }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
     </main>
   );
 }
@@ -294,28 +428,53 @@ interface ExerciseCardProps {
   onWeightChange: (id: number, idx: number, val: string) => void;
   onRepsChange: (id: number, idx: number, val: string) => void;
   onSaveSet: (id: number, idx: number) => void;
+  onZoom: (src: string, alt: string) => void;
 }
 
 function ExerciseCard({
   group, groupIdx, setCount, sets, isActive,
   onActivate, onChooseExercise,
-  onWeightFocus, onWeightChange, onRepsChange, onSaveSet
+  onWeightFocus, onWeightChange, onRepsChange, onSaveSet, onZoom
 }: ExerciseCardProps) {
   const { chosen, options } = group;
   const completedSets = sets.filter(s => s.saved).length;
   const isComplete = completedSets === setCount && setCount > 0;
 
   return (
-    <div className={`rounded-2xl overflow-hidden transition-all duration-300 ${isComplete ? 'bg-gray-900/50 border border-green-800/30' : 'bg-gray-900 border border-white/5'}`}>
+    <div className={`rounded-2xl overflow-hidden transition-all duration-200 ${isComplete ? 'bg-gray-900/50 border border-green-800/30' : 'bg-gray-900 border border-white/5'}`}>
       {/* Exercise Header */}
       <button
         onClick={onActivate}
         className="w-full p-4 text-right flex items-center justify-between active:bg-white/5"
       >
         <div className="flex items-center gap-3 flex-1 min-w-0">
-          <span className="text-2xl flex-shrink-0">
-            {isComplete ? '✅' : (chosen ? (MUSCLE_ICONS[chosen.muscle_group] || '💪') : '❓')}
-          </span>
+          <div
+            onClick={chosen?.image ? (e) => { e.stopPropagation(); haptic(8); onZoom(exerciseImg(chosen.image!), chosen.name_en); } : undefined}
+            className={`w-16 h-16 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center ${chosen?.image ? 'active:scale-95 transition-transform duration-200' : ''}`}
+            style={{ background: isComplete ? '#1f2937' : '#ffffff' }}>
+            {isComplete ? (
+              <span className="text-2xl">✅</span>
+            ) : chosen?.image ? (
+              <img
+                src={exerciseImg(chosen.image)}
+                alt={chosen.name_en}
+                className="w-full h-full object-contain p-1"
+              />
+            ) : !chosen && options.length > 1 ? (
+              <div className="w-full h-full grid grid-cols-2">
+                {options.slice(0, 2).map((opt, i) => (
+                  <div key={i} className="overflow-hidden flex items-center justify-center bg-white">
+                    {opt.image
+                      ? <img src={exerciseImg(opt.image)} alt={opt.name_en} className="w-full h-full object-contain p-0.5" />
+                      : <span className="text-sm">{MUSCLE_ICONS[opt.muscle_group] || '💪'}</span>
+                    }
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <span className="text-2xl">{chosen ? (MUSCLE_ICONS[chosen.muscle_group] || '💪') : (MUSCLE_ICONS[options[0]?.muscle_group] || '💪')}</span>
+            )}
+          </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-semibold text-white text-base leading-tight">
@@ -325,6 +484,16 @@ function ExerciseCard({
                 <span className="text-xs bg-green-800/40 text-green-400 px-2 py-0.5 rounded-full">
                   مكتمل
                 </span>
+              )}
+              {chosen && (
+                <Link
+                  href={`${basePath}/progress/${chosen.id}`}
+                  onClick={e => e.stopPropagation()}
+                  className="w-11 h-11 -m-2 flex items-center justify-center text-blue-500 active:text-blue-400"
+                  aria-label="عرض التقدم"
+                >
+                  <span className="text-base">📈</span>
+                </Link>
               )}
             </div>
             {chosen && (
@@ -354,15 +523,33 @@ function ExerciseCard({
                 {options.map(opt => (
                   <button
                     key={opt.id}
-                    onClick={() => onChooseExercise(opt)}
-                    className={`w-full text-right px-4 py-3 rounded-xl text-sm transition-colors ${
+                    onClick={() => { haptic(8); onChooseExercise(opt); }}
+                    className={`w-full text-right px-3 py-2.5 rounded-xl text-sm transition-colors duration-200 flex items-center gap-3 ${
                       chosen?.id === opt.id
                         ? 'bg-blue-600 text-white'
                         : 'bg-gray-800 text-gray-300 active:bg-gray-700'
                     }`}
                   >
-                    <div className="font-medium">{opt.name_ar}</div>
-                    <div className="text-xs opacity-60 mt-0.5">{opt.name_en}</div>
+                    <div
+                      onClick={opt.image ? (e) => { e.stopPropagation(); haptic(8); onZoom(exerciseImg(opt.image!), opt.name_en); } : undefined}
+                      className={`w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-white ${opt.image ? 'active:scale-95 transition-transform duration-200' : ''}`}
+                    >
+                      {opt.image ? (
+                        <img
+                          src={exerciseImg(opt.image)}
+                          alt={opt.name_en}
+                          className="w-full h-full object-contain p-0.5"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-gray-700 text-xl">
+                          {MUSCLE_ICONS[opt.muscle_group] || '💪'}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0 text-right">
+                      <div className="font-medium">{opt.name_ar}</div>
+                      <div className="text-xs opacity-60 mt-0.5">{opt.name_en}</div>
+                    </div>
                   </button>
                 ))}
               </div>
@@ -370,29 +557,32 @@ function ExerciseCard({
           )}
 
           {/* Sets */}
-          {chosen && sets.length > 0 && (
-            <div className="space-y-2">
-              {/* Column headers */}
-              <div className="grid grid-cols-[2rem_1fr_1fr_2.5rem] gap-2 text-xs text-gray-500 px-1 mb-1">
-                <div className="text-center">#</div>
-                <div className="text-center">وزن (كغ)</div>
-                <div className="text-center">عدات</div>
-                <div />
+          {chosen && sets.length > 0 && (() => {
+            const nextIdx = sets.findIndex(s => !s.saved);
+            return (
+              <div className="space-y-2">
+                <div className="grid grid-cols-[2rem_1fr_1fr_2.5rem] gap-2 text-xs text-gray-500 px-1 mb-1">
+                  <div className="text-center">#</div>
+                  <div className="text-center">وزن (كغ)</div>
+                  <div className="text-center">عدات</div>
+                  <div />
+                </div>
+                {sets.map((s, idx) => (
+                  <SetRow
+                    key={idx}
+                    setLog={s}
+                    setIndex={idx}
+                    exerciseId={chosen.id}
+                    isActiveSet={idx === nextIdx}
+                    onWeightFocus={onWeightFocus}
+                    onWeightChange={onWeightChange}
+                    onRepsChange={onRepsChange}
+                    onSaveSet={onSaveSet}
+                  />
+                ))}
               </div>
-              {sets.map((s, idx) => (
-                <SetRow
-                  key={idx}
-                  setLog={s}
-                  setIndex={idx}
-                  exerciseId={chosen.id}
-                  onWeightFocus={onWeightFocus}
-                  onWeightChange={onWeightChange}
-                  onRepsChange={onRepsChange}
-                  onSaveSet={onSaveSet}
-                />
-              ))}
-            </div>
-          )}
+            );
+          })()}
         </div>
       )}
     </div>
@@ -405,26 +595,28 @@ interface SetRowProps {
   setLog: SetLog;
   setIndex: number;
   exerciseId: number;
+  isActiveSet?: boolean;
   onWeightFocus: (id: number, idx: number) => void;
   onWeightChange: (id: number, idx: number, val: string) => void;
   onRepsChange: (id: number, idx: number, val: string) => void;
   onSaveSet: (id: number, idx: number) => void;
 }
 
-function SetRow({ setLog, setIndex, exerciseId, onWeightFocus, onWeightChange, onRepsChange, onSaveSet }: SetRowProps) {
-  const { set_number, weight_kg, reps, saved } = setLog;
+function SetRow({ setLog, setIndex, exerciseId, isActiveSet, onWeightFocus, onWeightChange, onRepsChange, onSaveSet }: SetRowProps) {
+  const { set_number, weight_kg, reps, saved, is_pr } = setLog;
 
   return (
-    <div className={`grid grid-cols-[2rem_1fr_1fr_2.5rem] gap-2 items-center ${saved ? 'opacity-60' : ''}`}>
+    <div className={`grid grid-cols-[2rem_1fr_1fr_2.5rem] gap-2 items-center rounded-xl px-1 py-1 transition-all duration-200 ${saved ? 'opacity-90' : ''} ${isActiveSet ? 'bg-blue-500/5 ring-1 ring-blue-500/40' : ''}`}>
       {/* Set number */}
-      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 ${saved ? 'bg-green-800/40 text-green-400' : 'bg-gray-800 text-gray-400'}`}>
-        {saved ? '✓' : set_number}
+      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 ${is_pr ? 'bg-yellow-600/40 text-yellow-300' : saved ? 'bg-green-800/40 text-green-400' : 'bg-gray-800 text-gray-400'}`}>
+        {is_pr ? '🏆' : saved ? '✓' : set_number}
       </div>
 
       {/* Weight input */}
       <input
-        type="number"
+        type="text"
         inputMode="decimal"
+        pattern="[0-9]*\.?[0-9]*"
         placeholder="وزن"
         value={weight_kg}
         disabled={saved}
@@ -435,8 +627,9 @@ function SetRow({ setLog, setIndex, exerciseId, onWeightFocus, onWeightChange, o
 
       {/* Reps input */}
       <input
-        type="number"
+        type="text"
         inputMode="numeric"
+        pattern="[0-9]*"
         placeholder="عدات"
         value={reps}
         disabled={saved}
@@ -448,16 +641,53 @@ function SetRow({ setLog, setIndex, exerciseId, onWeightFocus, onWeightChange, o
       <button
         onClick={() => onSaveSet(exerciseId, setIndex)}
         disabled={saved || (!weight_kg && !reps)}
-        className={`w-10 h-11 rounded-xl flex items-center justify-center text-lg transition-colors flex-shrink-0 ${
+        aria-label="حفظ السيت"
+        className={`w-11 h-11 rounded-xl flex items-center justify-center text-lg transition-colors duration-200 flex-shrink-0 ${
           saved
             ? 'bg-green-800/30 text-green-500'
             : (!weight_kg && !reps)
-            ? 'bg-gray-800/50 text-gray-600'
+            ? 'bg-gray-800/50 text-gray-700'
             : 'bg-blue-600 text-white active:bg-blue-700'
         }`}
       >
         {saved ? '✓' : '›'}
       </button>
+    </div>
+  );
+}
+
+// ─── ProgressRing Component ───────────────────────────────────────────────────
+
+function ProgressRing({ completed, total }: { completed: number; total: number }) {
+  const size = 44;
+  const stroke = 4;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const progress = total > 0 ? completed / total : 0;
+  const dashoffset = circumference * (1 - progress);
+  const isComplete = total > 0 && completed === total;
+  const color = isComplete ? '#10b981' : '#3b82f6';
+
+  return (
+    <div className="relative flex-shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={radius} stroke="#1f2937" strokeWidth={stroke} fill="none" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={color}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashoffset}
+          style={{ transition: 'stroke-dashoffset 300ms ease, stroke 300ms ease' }}
+        />
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center">
+        <span className="text-[11px] font-bold text-white tabular-nums">{completed}/{total}</span>
+      </div>
     </div>
   );
 }

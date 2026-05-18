@@ -2,7 +2,7 @@
   "name": "تمريني",
   "short_name": "تمريني",
   "description": "تتبع تمارينك وأوزانك",
-  "start_url": "/",
+  "start_url": "/tamrini/",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",

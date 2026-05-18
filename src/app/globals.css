@@ -40,3 +40,15 @@ input[type=number]::-webkit-outer-spin-button {
 * {
   transition-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(6px); }
+}
+
+.animate-shake {
+  animation: shake 0.4s ease-in-out;
+}

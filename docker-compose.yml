@@ -4,10 +4,12 @@ services:
     container_name: tamrini-app
     restart: unless-stopped
     network_mode: host
+    env_file:
+      - .env
     environment:
       - PORT=3002
+      - NEXT_PUBLIC_BASE_PATH=/tamrini
       - DB_HOST=localhost
       - DB_PORT=5434
       - DB_NAME=tamrini
       - DB_USER=tamrini_user
-      - DB_PASSWORD=tamrini1234
