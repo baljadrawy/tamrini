@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch, basePath, haptic } from '@/lib/api';
+import { ChevronLeft, Pencil, Plus, Dumbbell, Target, Footprints, Flame, Zap, type LucideIcon } from 'lucide-react';
 
 interface Day {
   id: number;
@@ -20,7 +21,7 @@ const DAY_GRADIENTS = [
   'from-rose-600 to-rose-800',
   'from-cyan-600 to-cyan-800',
 ];
-const DAY_ICONS = ['💪', '🏋️', '🎯', '🦵', '🔥', '⚡'];
+const DAY_ICONS: LucideIcon[] = [Dumbbell, Dumbbell, Target, Footprints, Flame, Zap];
 
 export default function SchedulePage() {
   const router = useRouter();
@@ -65,11 +66,11 @@ export default function SchedulePage() {
       {/* Header */}
       <div className="flex items-center gap-3 mb-2 pt-2">
         <button
-          onClick={() => router.push(basePath || '/')}
+          onClick={() => router.push(`${basePath}/home`)}
           className="w-11 h-11 -mr-2 flex items-center justify-center active:opacity-60"
           aria-label="رجوع"
         >
-          <span className="text-gray-400 text-2xl">‹</span>
+          <ChevronLeft className="w-7 h-7 text-gray-400" />
         </button>
         <h1 className="text-2xl font-bold text-white flex-1">جدول التمارين</h1>
       </div>
@@ -81,14 +82,16 @@ export default function SchedulePage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {days.map((day, idx) => (
+          {days.map((day, idx) => {
+            const DayIcon = DAY_ICONS[idx % DAY_ICONS.length];
+            return (
             <button
               key={day.id}
               onClick={() => { haptic(8); router.push(`${basePath}/schedule/${day.id}`); }}
               className={`w-full bg-gradient-to-l ${DAY_GRADIENTS[idx % DAY_GRADIENTS.length]} rounded-3xl p-4 flex items-center gap-4 active:scale-[0.98] transition-transform duration-200`}
             >
-              <div className="w-14 h-14 bg-white/15 rounded-2xl flex items-center justify-center text-3xl flex-shrink-0">
-                {DAY_ICONS[idx % DAY_ICONS.length]}
+              <div className="w-14 h-14 bg-white/15 rounded-2xl flex items-center justify-center flex-shrink-0">
+                <DayIcon className="w-7 h-7 text-white" />
               </div>
               <div className="text-right min-w-0 flex-1">
                 <span className="text-[11px] bg-black/25 text-white/80 px-2 py-0.5 rounded-full">
@@ -98,10 +101,11 @@ export default function SchedulePage() {
                 <p className="text-white/55 text-sm">{day.exercise_count} تمرين</p>
               </div>
               <div className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center flex-shrink-0">
-                <span className="text-white text-lg">✏️</span>
+                <Pencil className="w-4 h-4 text-white" />
               </div>
             </button>
-          ))}
+            );
+          })}
 
           {/* Add day — prominent */}
           <button
@@ -109,7 +113,7 @@ export default function SchedulePage() {
             disabled={adding}
             className="w-full mt-2 bg-blue-600 active:bg-blue-700 disabled:bg-gray-800 disabled:text-gray-500 text-white font-bold text-base py-4 rounded-3xl flex items-center justify-center gap-2 transition-colors duration-200"
           >
-            <span className="text-xl leading-none">＋</span>
+            <Plus className="w-5 h-5" />
             <span>{adding ? 'جاري الإضافة...' : 'إضافة يوم جديد'}</span>
           </button>
         </div>

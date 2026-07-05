@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch, basePath, haptic } from '@/lib/api';
 import { colorClass } from '@/components/UserGate';
+import { ChevronLeft, Check, Lock, Delete } from 'lucide-react';
 
 interface UserProfile {
   id: number;
@@ -139,16 +140,16 @@ export default function SettingsPage() {
       {/* Header */}
       <div className="flex items-center gap-3 mb-8 pt-2">
         <button
-          onClick={() => pinView !== 'idle' ? (setPinView('idle'), setPin1(''), setPin2(''), setPinError(null)) : router.push(basePath || '/')}
+          onClick={() => pinView !== 'idle' ? (setPinView('idle'), setPin1(''), setPin2(''), setPinError(null)) : router.push(`${basePath}/home`)}
           className="w-11 h-11 -mr-2 flex items-center justify-center active:opacity-60"
           aria-label="رجوع"
         >
-          <span className="text-gray-400 text-2xl">‹</span>
+          <ChevronLeft className="w-7 h-7 text-gray-400" />
         </button>
         <h1 className="text-2xl font-bold text-white flex-1">
           {pinView === 'enter_new' ? 'PIN جديد' : pinView === 'confirm_new' ? 'تأكيد الـ PIN' : 'الإعدادات'}
         </h1>
-        {saved && <span className="text-green-400 text-sm">تم الحفظ ✓</span>}
+        {saved && <span className="text-green-400 text-sm flex items-center gap-1">تم الحفظ <Check className="w-4 h-4" /></span>}
       </div>
 
       {/* PIN change flow */}
@@ -163,9 +164,9 @@ export default function SettingsPage() {
             {KEYS.map((k, i) => (
               k === '' ? <div key={i} /> :
               k === '⌫' ? (
-                <button key={i} onClick={backspacePin}
-                  className="h-16 rounded-2xl bg-gray-800 active:bg-gray-700 flex items-center justify-center text-2xl text-gray-300 active:scale-95 transition-transform duration-150">
-                  ⌫
+                <button key={i} onClick={backspacePin} aria-label="حذف"
+                  className="h-16 rounded-2xl bg-gray-800 active:bg-gray-700 flex items-center justify-center text-gray-300 active:scale-95 transition-transform duration-150">
+                  <Delete className="w-6 h-6" />
                 </button>
               ) : (
                 <button key={i} onClick={() => pressPin(k)}
@@ -187,7 +188,7 @@ export default function SettingsPage() {
             </div>
             <div>
               <p className="text-white font-semibold text-lg">{user.name}</p>
-              <p className="text-gray-500 text-sm">{user.has_pin ? '🔒 محمي بـ PIN' : 'لا يوجد PIN'}</p>
+              <p className="text-gray-500 text-sm flex items-center gap-1.5">{user.has_pin ? <><Lock className="w-3.5 h-3.5" /> محمي بـ PIN</> : 'لا يوجد PIN'}</p>
             </div>
           </div>
 
@@ -222,7 +223,7 @@ export default function SettingsPage() {
                 <p className="text-white font-semibold text-base text-right">تعديل الجدول</p>
                 <p className="text-gray-500 text-sm mt-0.5 text-right">إضافة وحذف وترتيب التمارين والأيام</p>
               </div>
-              <span className="text-gray-500 text-xl mr-2">›</span>
+              <ChevronLeft className="w-5 h-5 text-gray-500 mr-2 flex-shrink-0" />
             </button>
           </div>
 
@@ -240,7 +241,7 @@ export default function SettingsPage() {
                   {user.has_pin ? 'تحديث رمز الدخول' : 'حماية حسابك برمز دخول'}
                 </p>
               </div>
-              <span className="text-gray-500 text-xl mr-2">›</span>
+              <ChevronLeft className="w-5 h-5 text-gray-500 mr-2 flex-shrink-0" />
             </button>
           </div>
         </>

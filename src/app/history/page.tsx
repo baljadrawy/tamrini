@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch, basePath } from '@/lib/api';
+import { ChevronLeft, Dumbbell, BarChart3, Scale, ArrowLeft } from 'lucide-react';
 
 interface Session {
   id: number;
@@ -60,8 +61,8 @@ export default function HistoryPage() {
       {/* Header */}
       <div className="sticky top-0 bg-black/90 backdrop-blur-md z-10 px-4 pt-2 pb-3 border-b border-white/5">
         <div className="flex items-center gap-3">
-          <Link href={basePath || '/'} className="w-11 h-11 -mr-2 flex items-center justify-center active:opacity-60">
-            <span className="text-gray-400 text-2xl">‹</span>
+          <Link href={`${basePath}/home`} className="w-11 h-11 -mr-2 flex items-center justify-center active:opacity-60">
+            <ChevronLeft className="w-7 h-7 text-gray-400" />
           </Link>
           <h1 className="text-xl font-bold text-white">السجل</h1>
         </div>
@@ -81,9 +82,9 @@ export default function HistoryPage() {
           ))
         ) : sessions.length === 0 ? (
           <div className="text-center py-20">
-            <div className="text-5xl mb-4">🏋️</div>
+            <Dumbbell className="w-12 h-12 mx-auto mb-4 text-gray-700" />
             <p className="text-gray-500">لا توجد جلسات بعد</p>
-            <Link href={basePath || '/'} className="mt-4 inline-block text-blue-400 text-sm">ابدأ أول جلسة →</Link>
+            <Link href={`${basePath}/home`} className="mt-4 inline-flex items-center gap-1.5 text-blue-400 text-sm">ابدأ أول جلسة <ArrowLeft className="w-4 h-4" /></Link>
           </div>
         ) : (
           sessions.map(s => (
@@ -101,14 +102,14 @@ export default function HistoryPage() {
                   ) : (
                     <span className="text-xs bg-yellow-800/30 text-yellow-500 px-2 py-0.5 rounded-full">لم تكتمل</span>
                   )}
-                  <span className="text-gray-600 text-lg">›</span>
+                  <ChevronLeft className="w-5 h-5 text-gray-600" />
                 </div>
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-sm text-gray-400">
-                <span>🏋️ {s.exercises_done} تمرين</span>
-                <span>📊 {s.total_sets} سيت</span>
+                <span className="flex items-center gap-1.5"><Dumbbell className="w-4 h-4" /> {s.exercises_done} تمرين</span>
+                <span className="flex items-center gap-1.5"><BarChart3 className="w-4 h-4" /> {s.total_sets} سيت</span>
                 {parseFloat(s.total_volume) > 0 && (
-                  <span className="text-white font-medium">⚖️ {fmtVolume(s.total_volume)} كغ</span>
+                  <span className="text-white font-medium flex items-center gap-1.5"><Scale className="w-4 h-4" /> {fmtVolume(s.total_volume)} كغ</span>
                 )}
               </div>
             </Link>

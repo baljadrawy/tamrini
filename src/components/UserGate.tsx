@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { apiUrl, setCurrentUserId, setToken, getToken, markNewUser, haptic } from '@/lib/api';
+import { Lock, Dumbbell, Delete, ArrowLeft } from 'lucide-react';
 
 interface User {
   id: number;
@@ -58,9 +59,9 @@ function PinKeyboard({ pin, shake, onPress, onBack }: PinPadProps) {
         {PAD_KEYS.map((k, i) => (
           k === '' ? <div key={i} /> :
           k === '⌫' ? (
-            <button key={i} onClick={() => onBack(k)}
-              className="h-16 rounded-2xl bg-gray-800 active:bg-gray-700 flex items-center justify-center text-2xl text-gray-300 active:scale-95 transition-transform duration-150">
-              ⌫
+            <button key={i} onClick={() => onBack(k)} aria-label="حذف"
+              className="h-16 rounded-2xl bg-gray-800 active:bg-gray-700 flex items-center justify-center text-gray-300 active:scale-95 transition-transform duration-150">
+              <Delete className="w-6 h-6" />
             </button>
           ) : (
             <button key={i} onClick={() => onPress(k)}
@@ -332,7 +333,7 @@ export default function UserGate({ children }: { children: React.ReactNode }) {
   if (screen.type === 'create_pin_1') {
     return (
       <main className="min-h-dvh bg-black flex flex-col items-center" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 56px)' }}>
-        <div className="text-5xl mb-4">🔒</div>
+        <Lock className="w-12 h-12 mb-4 text-gray-300" />
         <h2 className="text-2xl font-bold text-white">اختر PIN</h2>
         <p className="text-gray-500 text-sm mt-1">4 أرقام — ستحتاجه عند كل دخول</p>
         {pinError && <p className="text-red-400 text-sm mt-2">{pinError}</p>}
@@ -348,7 +349,7 @@ export default function UserGate({ children }: { children: React.ReactNode }) {
   if (screen.type === 'create_pin_2') {
     return (
       <main className="min-h-dvh bg-black flex flex-col items-center" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 56px)' }}>
-        <div className="text-5xl mb-4">🔒</div>
+        <Lock className="w-12 h-12 mb-4 text-gray-300" />
         <h2 className="text-2xl font-bold text-white">تأكيد الـ PIN</h2>
         <p className="text-gray-500 text-sm mt-1">أعد إدخال الرقم للتأكيد</p>
         {pinError && <p className="text-red-400 text-sm mt-2">{pinError}</p>}
@@ -365,7 +366,7 @@ export default function UserGate({ children }: { children: React.ReactNode }) {
     return (
       <main className="min-h-dvh bg-black px-6 flex flex-col" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 48px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
         <div className="text-center mb-10">
-          <div className="text-5xl mb-4">💪</div>
+          <Dumbbell className="w-12 h-12 mx-auto mb-4 text-blue-500" />
           <h1 className="text-3xl font-bold text-white mb-2">تمريني</h1>
           <p className="text-gray-500">من يتدرّب؟</p>
         </div>
@@ -377,7 +378,7 @@ export default function UserGate({ children }: { children: React.ReactNode }) {
                 {u.name.charAt(0)}
               </div>
               <span className="text-white text-xl font-bold flex-1 text-right">{u.name}</span>
-              <span className="text-white/70 text-xl">🔒</span>
+              <Lock className="w-5 h-5 text-white/70 flex-shrink-0" />
             </button>
           ))}
         </div>
@@ -393,7 +394,7 @@ export default function UserGate({ children }: { children: React.ReactNode }) {
   return (
     <main className="min-h-dvh bg-black px-6 flex flex-col" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 48px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
       <div className="text-center mb-10">
-        <div className="text-5xl mb-4">💪</div>
+        <Dumbbell className="w-12 h-12 mx-auto mb-4 text-blue-500" />
         <h1 className="text-3xl font-bold text-white mb-2">تمريني</h1>
         <p className="text-gray-500">أنشئ حسابك</p>
       </div>
@@ -429,8 +430,9 @@ export default function UserGate({ children }: { children: React.ReactNode }) {
             resetPin();
             setScreen({ type: 'create_pin_1', name: newName.trim(), color: newColor });
           }} disabled={!newName.trim()}
-            className="flex-[2] bg-blue-600 active:bg-blue-700 disabled:bg-gray-800 disabled:text-gray-500 text-white font-bold py-4 rounded-2xl transition-colors duration-200">
-            التالي →
+            className="flex-[2] bg-blue-600 active:bg-blue-700 disabled:bg-gray-800 disabled:text-gray-500 text-white font-bold py-4 rounded-2xl transition-colors duration-200 flex items-center justify-center gap-2">
+            التالي
+            <ArrowLeft className="w-5 h-5" />
           </button>
         </div>
       </div>

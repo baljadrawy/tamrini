@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { apiFetch, basePath } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
+import { ChevronLeft, TrendingUp, Trophy, Dumbbell } from 'lucide-react';
 
 interface ProgressEntry {
   date: string;
@@ -84,7 +84,7 @@ export default function ProgressPage() {
       <div className="sticky top-0 bg-black/90 backdrop-blur-md z-10 px-4 pt-2 pb-3 border-b border-white/5">
         <div className="flex items-center gap-3">
           <button onClick={() => router.back()} className="w-11 h-11 -mr-2 flex items-center justify-center active:opacity-60" aria-label="رجوع">
-            <span className="text-gray-400 text-2xl">‹</span>
+            <ChevronLeft className="w-7 h-7 text-gray-400" />
           </button>
           <div>
             <h1 className="text-lg font-bold text-white">{exercise.name_ar}</h1>
@@ -96,7 +96,7 @@ export default function ProgressPage() {
       <div className="px-4 mt-4">
         {history.length === 0 ? (
           <div className="text-center py-20">
-            <div className="text-5xl mb-4">📈</div>
+            <TrendingUp className="w-12 h-12 mx-auto mb-4 text-gray-700" />
             <p className="text-gray-500">لا توجد بيانات بعد</p>
             <p className="text-gray-600 text-xs mt-2">سجّل أول جلسة لتظهر هنا</p>
           </div>
@@ -105,14 +105,14 @@ export default function ProgressPage() {
             {/* Best records */}
             <div className="grid grid-cols-2 gap-3 mb-6">
               <div className="bg-blue-900/20 border border-blue-700/30 rounded-2xl p-4">
-                <p className="text-blue-400 text-xs mb-1">🏆 أفضل وزن</p>
+                <p className="text-blue-400 text-xs mb-1 flex items-center gap-1"><Trophy className="w-3.5 h-3.5" /> أفضل وزن</p>
                 <p className="text-white text-3xl font-bold">
                   {best?.best_weight ?? maxWeight}
                   <span className="text-base text-gray-400 mr-1">كغ</span>
                 </p>
               </div>
               <div className="bg-purple-900/20 border border-purple-700/30 rounded-2xl p-4">
-                <p className="text-purple-400 text-xs mb-1">💪 1RM المقدّر</p>
+                <p className="text-purple-400 text-xs mb-1 flex items-center gap-1"><Dumbbell className="w-3.5 h-3.5" /> 1RM المقدّر</p>
                 <p className="text-white text-3xl font-bold">
                   {best?.best_1rm ? Math.round(parseFloat(best.best_1rm)) : '—'}
                   <span className="text-base text-gray-400 mr-1">كغ</span>

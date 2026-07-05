@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiFetch, basePath, haptic, exerciseImg } from '@/lib/api';
+import { ChevronLeft, X, Share2, Check, Dumbbell, Trophy, Timer, TrendingUp } from 'lucide-react';
 
 interface SetRow {
   exercise_id: number;
@@ -212,10 +213,12 @@ export default function SessionDetailPage() {
       <div className="sticky top-0 bg-black/90 backdrop-blur-md z-10 px-4 pt-2 pb-3 border-b border-white/5">
         <div className="flex items-center gap-3">
           <Link
-            href={fromSession ? (basePath || '/') : `${basePath}/history`}
+            href={fromSession ? `${basePath}/home` : `${basePath}/history`}
             className="w-11 h-11 -mr-2 flex items-center justify-center active:opacity-60"
           >
-            <span className="text-gray-400 text-2xl">{fromSession ? '✕' : '‹'}</span>
+            {fromSession
+              ? <X className="w-6 h-6 text-gray-400" />
+              : <ChevronLeft className="w-7 h-7 text-gray-400" />}
           </Link>
           <div className="flex-1 min-w-0">
             <h1 className="text-lg font-bold text-white truncate">{session.day_name}</h1>
@@ -226,7 +229,9 @@ export default function SessionDetailPage() {
             aria-label="مشاركة"
             className="w-11 h-11 -ml-2 flex items-center justify-center active:opacity-60 relative"
           >
-            <span className="text-xl">{copied ? '✓' : '📤'}</span>
+            {copied
+              ? <Check className="w-5 h-5 text-green-400" />
+              : <Share2 className="w-5 h-5 text-gray-200" />}
             {copied && (
               <span className="absolute -bottom-1 right-1/2 translate-x-1/2 text-[10px] text-green-400 whitespace-nowrap">
                 تم النسخ
@@ -240,7 +245,7 @@ export default function SessionDetailPage() {
         {/* Success banner — only when coming from session */}
         {fromSession && (
           <div className="bg-green-900/25 border border-green-700/40 rounded-2xl p-4 text-center">
-            <div className="text-4xl mb-2">💪</div>
+            <Dumbbell className="w-9 h-9 mx-auto mb-2 text-green-400" />
             <p className="text-green-400 font-bold text-lg">أحسنت! تمت الجلسة</p>
           </div>
         )}
@@ -264,7 +269,7 @@ export default function SessionDetailPage() {
             </div>
             {summary.prs.length > 0 && (
               <div className="border-t border-white/5 pt-3 mt-3">
-                <p className="text-yellow-500 text-sm font-semibold mb-2">🏆 أرقام قياسية جديدة</p>
+                <p className="text-yellow-500 text-sm font-semibold mb-2 flex items-center gap-1.5"><Trophy className="w-4 h-4" /> أرقام قياسية جديدة</p>
                 <div className="space-y-1.5">
                   {summary.prs.map(pr => (
                     <div key={pr.exercise_id} className="flex justify-between items-center text-sm">
@@ -299,17 +304,17 @@ export default function SessionDetailPage() {
                     <h3 className="font-semibold text-white text-sm">{g.name_ar}</h3>
                     <p className="text-gray-500 text-xs">{g.name_en}</p>
                     {range && (
-                      <p className="text-gray-500 text-xs mt-0.5 tabular-nums">
-                        ⏱️ {range.start} ← {range.end}
+                      <p className="text-gray-500 text-xs mt-0.5 tabular-nums flex items-center gap-1.5">
+                        <Timer className="w-3.5 h-3.5" /> {range.start} ← {range.end}
                       </p>
                     )}
                   </div>
                 </div>
                 <Link
                   href={`${basePath}/progress/${g.sets[0].exercise_id}`}
-                  className="text-xs text-blue-400 active:text-blue-300 min-h-11 px-3 flex items-center"
+                  className="text-xs text-blue-400 active:text-blue-300 min-h-11 px-3 flex items-center gap-1.5"
                 >
-                  التقدم 📈
+                  التقدم <TrendingUp className="w-3.5 h-3.5" />
                 </Link>
               </div>
               <div className="px-4 py-3 space-y-2">
@@ -347,10 +352,10 @@ export default function SessionDetailPage() {
           <button
             onClick={() => setZoomImage(null)}
             aria-label="إغلاق"
-            className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/10 backdrop-blur flex items-center justify-center text-white text-xl active:bg-white/20"
+            className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/10 backdrop-blur flex items-center justify-center text-white active:bg-white/20"
             style={{ top: 'calc(env(safe-area-inset-top) + 16px)' }}
           >
-            ✕
+            <X className="w-5 h-5" />
           </button>
         </div>
       )}

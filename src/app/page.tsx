@@ -1,289 +1,115 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { apiFetch, basePath, clearSession, getCurrentUserId, consumeNewUserFlag, haptic } from '@/lib/api';
-import { colorClass } from '@/components/UserGate';
+import { basePath } from '@/lib/api';
+import { Dumbbell, CalendarDays, BarChart3, Users, Zap, ArrowLeft, type LucideIcon } from 'lucide-react';
+import { Reem_Kufi, IBM_Plex_Sans_Arabic, IBM_Plex_Mono } from 'next/font/google';
 
-interface User { id: number; name: string; color: string }
+// خط display عربي مميّز للودمارك — كوفي هندسي فخم، غير مبتذل
+const display = Reem_Kufi({ subsets: ['arabic'], weight: ['500', '700'] });
+// body عربي مكرّر بدل خط النظام — أنظف وأكثر تصميماً
+const body = IBM_Plex_Sans_Arabic({ subsets: ['arabic'], weight: ['300', '400', '600'] });
+// مونوسبيس للأرقام والـ metadata — طابع تحريري
+const mono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'] });
 
-interface Day {
-  id: number;
-  day_number: number;
-  name_ar: string;
-  description_ar: string;
-  exercise_count: number;
-  last_session: string | null;
-}
-
-interface OpenSession {
-  id: number;
-  day_id: number;
-  day_name: string;
-  started_at: string;
-}
-
-const DAY_ICONS = ['💪', '🏋️', '🎯', '🦵'];
-const DAY_COLORS = [
-  'from-blue-600 to-blue-800',
-  'from-purple-600 to-purple-800',
-  'from-orange-500 to-orange-700',
-  'from-green-600 to-green-800',
+const LINES = [
+  { n: '01', text: 'تتبّع كل سيت' },
+  { n: '02', text: 'شاهد تقدمك' },
+  { n: '03', text: 'ابنِ عادتك' },
 ];
 
-function timeAgo(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diff = Math.floor((now.getTime() - date.getTime()) / 1000);
-  if (diff < 60) return 'الآن';
-  if (diff < 3600) return `${Math.floor(diff / 60)} دقيقة`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)} ساعة`;
-  if (diff < 7 * 86400) return `${Math.floor(diff / 86400)} أيام`;
-  return date.toLocaleDateString('ar-SA-u-nu-latn');
-}
+const FEATURES: { Icon: LucideIcon; text: string }[] = [
+  { Icon: CalendarDays, text: 'جدول أيام قابل للتخصيص بالكامل' },
+  { Icon: BarChart3, text: 'تتبع الوزن والتكرارات لكل سيت' },
+  { Icon: Users, text: 'أكثر من مستخدم على نفس الجهاز' },
+  { Icon: Zap, text: 'سريع وبسيط — ابدأ مباشرة' },
+];
 
-export default function HomePage() {
-  const router = useRouter();
-  const [days, setDays] = useState<Day[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [retryKey, setRetryKey] = useState(0);
-  const [openSession, setOpenSession] = useState<OpenSession | null>(null);
-  const [openByDay, setOpenByDay] = useState<Record<number, OpenSession>>({});
-  const [me, setMe] = useState<User | null>(null);
-  const [showSwitch, setShowSwitch] = useState(false);
-  const [allUsers, setAllUsers] = useState<User[]>([]);
-  const [showWelcome, setShowWelcome] = useState(false);
-
-  useEffect(() => { setShowWelcome(consumeNewUserFlag()); }, []);
-
-  useEffect(() => {
-    setLoading(true);
-    setError(false);
-    Promise.all([
-      apiFetch('/api/days').then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-      apiFetch('/api/sessions').then(r => r.ok ? r.json() : []),
-      fetch(`${basePath}/api/users`).then(r => r.ok ? r.json() : []),
-    ])
-      .then(([daysData, sessionsData, usersData]) => {
-        setDays(daysData);
-        const openSessions: Record<number, OpenSession> = {};
-        sessionsData
-          .filter((s: OpenSession & { finished_at: string | null; total_sets: number }) =>
-            !s.finished_at && s.total_sets > 0)
-          .forEach((s: OpenSession) => { openSessions[s.day_id] = s; });
-        setOpenByDay(openSessions);
-        const open = Object.values(openSessions)[0] ?? null;
-        setOpenSession(open ?? null);
-        setAllUsers(usersData);
-        const id = getCurrentUserId();
-        setMe(usersData.find((u: User) => u.id === id) ?? null);
-        setLoading(false);
-      })
-      .catch(() => { setError(true); setLoading(false); });
-  }, [retryKey]);
-
-  function switchUser(u: User) {
-    if (u.id === me?.id) { setShowSwitch(false); return; }
-    haptic(15);
-    // Log out — UserGate will require the target account's PIN
-    clearSession();
-    window.location.reload();
-  }
-
-  function startSession(dayId: number) {
-    const existing = openByDay[dayId];
-    if (existing) {
-      router.push(`${basePath}/session/${existing.id}?day=${dayId}`);
-    } else {
-      router.push(`${basePath}/session/new?day=${dayId}`);
-    }
-  }
-
+export default function LandingPage() {
   return (
-    <main className="min-h-dvh bg-black px-4 pb-8" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 16px)' }}>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-8 pt-2 gap-3">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold text-white">تمريني</h1>
-          {me && <p className="text-gray-500 text-sm mt-1 truncate">أهلاً، {me.name}</p>}
+    <main
+      className={`${body.className} relative min-h-dvh px-6 pb-10 flex flex-col`}
+      style={{ background: '#0A0A0B', paddingTop: 'calc(env(safe-area-inset-top) + 48px)' }}
+    >
+      {/* طبقة حبيبات */}
+      <div aria-hidden className="landing-grain" />
+
+      {/* الودمارك + قيمة المنتج */}
+      <div className="flex-1 flex flex-col justify-center">
+        {/* علامة مُقيّدة — حدّ بدل التعبئة الصريحة */}
+        <div
+          className="landing-reveal w-16 h-16 rounded-2xl border border-blue-500/40 bg-blue-600/10 flex items-center justify-center mb-8"
+          style={{ animationDelay: '0ms' }}
+        >
+          <Dumbbell className="w-8 h-8 text-blue-400" strokeWidth={1.75} />
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <Link
-            href={`${basePath}/history`}
-            aria-label="السجل"
-            className="w-11 h-11 bg-gray-800 rounded-full flex items-center justify-center active:bg-gray-700 transition-colors duration-200"
-          >
-            <span className="text-lg">📊</span>
-          </Link>
-          {me && (
-            <button
-              onClick={() => { haptic(8); setShowSwitch(true); }}
-              aria-label="تبديل المستخدم"
-              className={`w-11 h-11 bg-gradient-to-br ${colorClass(me.color)} rounded-full flex items-center justify-center text-white font-bold text-lg active:scale-95 transition-transform duration-200`}
+
+        <h1
+          className={`${display.className} landing-reveal text-white mb-9`}
+          style={{
+            fontSize: 'clamp(3.5rem, 22vw, 6rem)',
+            lineHeight: 0.95,
+            letterSpacing: '-0.02em',
+            animationDelay: '80ms',
+          }}
+        >
+          تمريني
+        </h1>
+
+        {/* الأسطر الثلاثة — مفهرسة بمونوسبيس، بيضاء ووزن أثقل (كسر التطابق) */}
+        <ol className="space-y-3.5">
+          {LINES.map((l, i) => (
+            <li
+              key={l.n}
+              className="landing-reveal flex items-baseline gap-3"
+              style={{ animationDelay: `${200 + i * 90}ms` }}
             >
-              {me.name.charAt(0)}
-            </button>
-          )}
-        </div>
+              <span
+                className={`${mono.className} text-blue-500/70 text-sm`}
+                style={{ letterSpacing: '0.05em' }}
+              >
+                {l.n}
+              </span>
+              <span
+                className="text-2xl text-white"
+                style={{ fontWeight: 600, letterSpacing: '-0.01em' }}
+              >
+                {l.text}
+              </span>
+            </li>
+          ))}
+        </ol>
       </div>
 
-      {/* Switch user sheet */}
-      {showSwitch && (
-        <div
-          className="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm flex items-end"
-          onClick={() => setShowSwitch(false)}
-        >
-          <div
-            className="w-full bg-gray-950 rounded-t-3xl p-4 pb-8 border-t border-white/10"
-            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}
-            onClick={e => e.stopPropagation()}
+      {/* المميزات — قائمة تحريرية بحدّ سفلي، بلا chrome البطاقات */}
+      <ul className="landing-reveal mb-10" style={{ animationDelay: '560ms' }}>
+        {FEATURES.map((f, i) => (
+          <li
+            key={f.text}
+            className={`flex items-center gap-3.5 py-3.5 ${i > 0 ? 'border-t border-white/10' : ''}`}
           >
-            <div className="w-10 h-1 bg-gray-700 rounded-full mx-auto mb-4" />
-            <h2 className="text-white font-bold text-lg mb-4 text-center">تبديل المستخدم</h2>
-            <div className="space-y-2">
-              {allUsers.map(u => (
-                <button
-                  key={u.id}
-                  onClick={() => switchUser(u)}
-                  className={`w-full rounded-2xl p-3 flex items-center gap-3 transition-colors duration-200 ${u.id === me?.id ? 'bg-gray-800' : 'bg-gray-900 active:bg-gray-800'}`}
-                >
-                  <div className={`w-10 h-10 rounded-full bg-gradient-to-br ${colorClass(u.color)} flex items-center justify-center text-white font-bold`}>
-                    {u.name.charAt(0)}
-                  </div>
-                  <span className="text-white flex-1 text-right">{u.name}</span>
-                  {u.id === me?.id && <span className="text-blue-400 text-sm">الحالي</span>}
-                </button>
-              ))}
-              <button
-                onClick={() => { clearSession(); window.location.reload(); }}
-                className="w-full bg-gray-900 active:bg-gray-800 text-blue-400 font-medium py-3 rounded-2xl mt-4 transition-colors duration-200"
-              >
-                + إضافة مستخدم جديد
-              </button>
-              <button
-                onClick={() => { haptic(8); setShowSwitch(false); router.push(`${basePath}/settings`); }}
-                className="w-full bg-gray-900 active:bg-gray-800 text-gray-400 font-medium py-3 rounded-2xl flex items-center justify-center gap-2 transition-colors duration-200"
-              >
-                <span>⚙️</span>
-                <span>الإعدادات</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            <f.Icon className="w-4 h-4 text-blue-400/80 flex-shrink-0" strokeWidth={1.75} />
+            <p className="text-[15px] text-gray-400" style={{ fontWeight: 300 }}>{f.text}</p>
+          </li>
+        ))}
+      </ul>
 
-      {/* Welcome sheet — shown once after signup */}
-      {showWelcome && (
-        <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-end">
-          <div
-            className="w-full bg-gray-950 rounded-t-3xl p-6 border-t border-white/10"
-            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}
-          >
-            <div className="w-10 h-1 bg-gray-700 rounded-full mx-auto mb-5" />
-            <div className="text-center mb-5">
-              <div className="text-5xl mb-3">🎉</div>
-              <h2 className="text-white font-bold text-xl mb-2">أهلاً بك في تمريني</h2>
-              <p className="text-gray-400 text-sm leading-relaxed">
-                جهّزنا لك جدولاً من 4 أيام تمارين جاهزة.
-                <br />
-                يمكنك تعديله بالكامل — أضِف، احذف، أو رتّب التمارين كما تحب.
-              </p>
-            </div>
-            <button
-              onClick={() => { haptic(8); setShowWelcome(false); router.push(`${basePath}/schedule`); }}
-              className="w-full bg-blue-600 active:bg-blue-700 text-white font-bold py-4 rounded-2xl mb-2 transition-colors duration-200"
-            >
-              تخصيص جدولي
-            </button>
-            <button
-              onClick={() => { haptic(8); setShowWelcome(false); }}
-              className="w-full bg-gray-900 active:bg-gray-800 text-gray-300 font-medium py-3.5 rounded-2xl transition-colors duration-200"
-            >
-              ابدأ التمرين الآن
-            </button>
-          </div>
-        </div>
-      )}
+      {/* CTA */}
+      <Link
+        href={`${basePath}/home`}
+        className="landing-reveal w-full bg-blue-600 active:bg-blue-700 text-white font-semibold py-4 rounded-2xl transition-colors text-lg flex items-center justify-center gap-2"
+        style={{ animationDelay: '640ms' }}
+      >
+        ابدأ التمرين
+        <ArrowLeft className="w-5 h-5" />
+      </Link>
 
-      {/* Open Session Banner */}
-      {openSession && (
-        <div className="mb-5 bg-yellow-900/25 border border-yellow-700/40 rounded-2xl p-4 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-yellow-500 text-xs font-medium mb-0.5">جلسة لم تكتمل</p>
-            <p className="text-white font-bold truncate">{openSession.day_name}</p>
-          </div>
-          <Link
-            href={`${basePath}/session/${openSession.id}?day=${openSession.day_id}`}
-            className="flex-shrink-0 bg-yellow-600 active:bg-yellow-700 text-white text-sm font-semibold px-4 py-2 rounded-xl"
-          >
-            استكمل ←
-          </Link>
-        </div>
-      )}
-
-      {/* Days Grid */}
-      {error ? (
-        <div className="text-center py-20">
-          <p className="text-gray-500 mb-4">تعذر تحميل البيانات</p>
-          <button onClick={() => setRetryKey(k => k + 1)} className="text-blue-400 text-sm">
-            إعادة المحاولة
-          </button>
-        </div>
-      ) : loading ? (
-        <div className="space-y-4">
-          {[1, 2, 3, 4].map(i => (
-            <div key={i} className="h-28 bg-gray-900 rounded-2xl animate-pulse" />
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {days.map((day, idx) => (
-            <div key={day.id} className="relative">
-              <button
-                onClick={() => startSession(day.id)}
-                className={`w-full bg-gradient-to-l ${DAY_COLORS[idx % DAY_COLORS.length]} rounded-2xl p-5 text-right active:scale-[0.98] transition-transform duration-200`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="text-right flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-xs bg-black/20 text-white/80 px-2 py-0.5 rounded-full">
-                        اليوم {day.day_number}
-                      </span>
-                    </div>
-                    <h2 className="text-xl font-bold text-white mb-0.5">{day.name_ar}</h2>
-                    <p className="text-white/60 text-sm">{day.exercise_count} تمرين</p>
-                    {day.last_session && (
-                      <p className="text-white/40 text-xs mt-1">
-                        آخر جلسة: {timeAgo(day.last_session)}
-                      </p>
-                    )}
-                  </div>
-                  <span className="text-5xl ml-4">{DAY_ICONS[idx % DAY_ICONS.length]}</span>
-                </div>
-              </button>
-              <button
-                onClick={() => { haptic(8); router.push(`${basePath}/schedule/${day.id}`); }}
-                aria-label="تعديل اليوم"
-                className="absolute top-2.5 left-2.5 h-9 px-3 bg-black/35 backdrop-blur rounded-full flex items-center gap-1.5 active:bg-black/55 transition-colors duration-200"
-              >
-                <span className="text-sm">✏️</span>
-                <span className="text-white/90 text-xs font-medium">تعديل</span>
-              </button>
-            </div>
-          ))}
-
-          {/* Edit schedule / add day */}
-          <button
-            onClick={() => { haptic(8); router.push(`${basePath}/schedule`); }}
-            className="w-full bg-gray-900 border border-dashed border-gray-700 active:bg-gray-800 rounded-2xl p-4 flex items-center justify-center gap-2 transition-colors duration-200"
-          >
-            <span className="text-lg">🗓️</span>
-            <span className="text-blue-400 font-semibold">تعديل الجدول وإضافة يوم</span>
-          </button>
-        </div>
-      )}
+      <p
+        className={`${mono.className} text-gray-700 text-xs text-center mt-5`}
+        style={{ letterSpacing: '0.15em' }}
+      >
+        v2.0
+      </p>
     </main>
   );
 }

@@ -4,6 +4,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { apiFetch, basePath, haptic, exerciseImg } from '@/lib/api';
+import { muscleIcon } from '@/components/icons';
+import { ChevronLeft, ChevronDown, Timer, CircleCheck, TrendingUp, Trophy, Check, X } from 'lucide-react';
 
 interface Exercise {
   id: number;
@@ -41,11 +43,6 @@ interface SavedSet {
   weight_selected_at: string | null;
   reps_entered_at: string | null;
 }
-
-const MUSCLE_ICONS: Record<string, string> = {
-  chest: '💪', biceps: '🦾', back: '🔙', triceps: '💪',
-  shoulders: '🏋️', traps: '🏋️', legs: '🦵',
-};
 
 export default function SessionPage() {
   const params = useParams();
@@ -266,7 +263,7 @@ export default function SessionPage() {
     haptic(30);
     setFinishing(true);
     if (!sessionId) {
-      router.push(basePath || '/');
+      router.push(`${basePath}/home`);
       return;
     }
     await apiFetch(`/api/sessions/${sessionId}`, { method: 'PATCH' });
@@ -290,7 +287,7 @@ export default function SessionPage() {
     return (
       <div className="min-h-dvh bg-black flex flex-col items-center justify-center gap-4">
         <p className="text-gray-500">تعذر تحميل التمارين</p>
-        <button onClick={() => router.push(basePath || '/')} className="text-blue-400 text-sm">
+        <button onClick={() => router.push(`${basePath}/home`)} className="text-blue-400 text-sm">
           العودة للرئيسية
         </button>
       </div>
@@ -309,8 +306,8 @@ export default function SessionPage() {
       {/* Header */}
       <div className="sticky top-0 bg-black/85 backdrop-blur-xl z-10 px-4 pt-2 pb-3 border-b border-white/5">
         <div className="flex items-center justify-between gap-3">
-          <Link href={basePath || '/'} className="w-11 h-11 -mr-2 flex items-center justify-center active:opacity-60">
-            <span className="text-gray-400 text-2xl">‹</span>
+          <Link href={`${basePath}/home`} className="w-11 h-11 -mr-2 flex items-center justify-center active:opacity-60">
+            <ChevronLeft className="w-7 h-7 text-gray-400" />
           </Link>
           <div className="flex-1 min-w-0 text-center">
             <h1 className="text-lg font-semibold text-white truncate">{dayName}</h1>
@@ -324,7 +321,7 @@ export default function SessionPage() {
       {restEndAt && restRemaining > 0 && (
         <div className="sticky top-[68px] z-10 px-4 pt-3 pointer-events-none">
           <div className="pointer-events-auto mx-auto max-w-xs bg-blue-600/95 backdrop-blur-md rounded-full px-4 py-2.5 flex items-center justify-between gap-3 shadow-lg shadow-blue-500/30">
-            <span className="text-xl">⏱️</span>
+            <Timer className="w-5 h-5 text-white flex-shrink-0" />
             <span className="text-white font-bold text-lg tabular-nums tracking-wide">
               {String(Math.floor(restRemaining / 60)).padStart(2, '0')}:{String(restRemaining % 60).padStart(2, '0')}
             </span>
@@ -373,17 +370,17 @@ export default function SessionPage() {
             <button
               onClick={finishSession}
               disabled={finishing}
-              className="flex-[2] bg-green-600 active:bg-green-700 disabled:bg-gray-800 disabled:text-gray-500 text-white font-semibold text-base py-4 rounded-2xl transition-colors duration-200"
+              className="flex-[2] bg-green-600 active:bg-green-700 disabled:bg-gray-800 disabled:text-gray-500 text-white font-semibold text-base py-4 rounded-2xl transition-colors duration-200 flex items-center justify-center gap-2"
             >
-              {finishing ? 'جاري الحفظ...' : 'تأكيد الإنهاء ✓'}
+              {finishing ? 'جاري الحفظ...' : <><Check className="w-5 h-5" /> تأكيد الإنهاء</>}
             </button>
           </div>
         ) : (
           <button
             onClick={() => { haptic(10); setConfirmFinish(true); }}
-            className="w-full bg-green-600 active:bg-green-700 text-white font-semibold text-lg py-4 rounded-2xl transition-colors duration-200"
+            className="w-full bg-green-600 active:bg-green-700 text-white font-semibold text-lg py-4 rounded-2xl transition-colors duration-200 flex items-center justify-center gap-2"
           >
-            ✅ إنهاء التمرين
+            <CircleCheck className="w-5 h-5" /> إنهاء التمرين
           </button>
         )}
       </div>
@@ -403,10 +400,10 @@ export default function SessionPage() {
           <button
             onClick={() => setZoomImage(null)}
             aria-label="إغلاق"
-            className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/10 backdrop-blur flex items-center justify-center text-white text-xl active:bg-white/20"
+            className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/10 backdrop-blur flex items-center justify-center text-white active:bg-white/20"
             style={{ top: 'calc(env(safe-area-inset-top) + 16px)' }}
           >
-            ✕
+            <X className="w-5 h-5" />
           </button>
         </div>
       )}
@@ -453,7 +450,7 @@ function ExerciseCard({
             className={`w-16 h-16 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center ${chosen?.image ? 'active:scale-95 transition-transform duration-200' : ''}`}
             style={{ background: isComplete ? '#1f2937' : '#ffffff' }}>
             {isComplete ? (
-              <span className="text-2xl">✅</span>
+              <CircleCheck className="w-7 h-7 text-green-500" />
             ) : chosen?.image ? (
               <img
                 src={exerciseImg(chosen.image)}
@@ -462,18 +459,22 @@ function ExerciseCard({
               />
             ) : !chosen && options.length > 1 ? (
               <div className="w-full h-full grid grid-cols-2">
-                {options.slice(0, 2).map((opt, i) => (
+                {options.slice(0, 2).map((opt, i) => {
+                  const OptIcon = muscleIcon(opt.muscle_group);
+                  return (
                   <div key={i} className="overflow-hidden flex items-center justify-center bg-white">
                     {opt.image
                       ? <img src={exerciseImg(opt.image)} alt={opt.name_en} className="w-full h-full object-contain p-0.5" />
-                      : <span className="text-sm">{MUSCLE_ICONS[opt.muscle_group] || '💪'}</span>
+                      : <OptIcon className="w-4 h-4 text-gray-700" />
                     }
                   </div>
-                ))}
+                  );
+                })}
               </div>
-            ) : (
-              <span className="text-2xl">{chosen ? (MUSCLE_ICONS[chosen.muscle_group] || '💪') : (MUSCLE_ICONS[options[0]?.muscle_group] || '💪')}</span>
-            )}
+            ) : (() => {
+              const FallbackIcon = muscleIcon(chosen ? chosen.muscle_group : options[0]?.muscle_group);
+              return <FallbackIcon className="w-7 h-7 text-gray-700" />;
+            })()}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -492,7 +493,7 @@ function ExerciseCard({
                   className="w-11 h-11 -m-2 flex items-center justify-center text-blue-500 active:text-blue-400"
                   aria-label="عرض التقدم"
                 >
-                  <span className="text-base">📈</span>
+                  <TrendingUp className="w-4 h-4" />
                 </Link>
               )}
             </div>
@@ -508,7 +509,7 @@ function ExerciseCard({
           {chosen && (
             <span className="text-xs text-gray-500">{completedSets}/{setCount}</span>
           )}
-          <span className={`text-gray-400 text-xl transition-transform duration-200 ${isActive ? 'rotate-90' : ''}`}>›</span>
+          <ChevronDown className={`w-5 h-5 text-gray-400 transition-transform duration-200 ${isActive ? 'rotate-180' : ''}`} />
         </div>
       </button>
 
@@ -520,7 +521,9 @@ function ExerciseCard({
             <div className="mb-4">
               <p className="text-gray-400 text-xs mb-2">اختر التمرين:</p>
               <div className="flex flex-col gap-2">
-                {options.map(opt => (
+                {options.map(opt => {
+                  const OptIcon = muscleIcon(opt.muscle_group);
+                  return (
                   <button
                     key={opt.id}
                     onClick={() => { haptic(8); onChooseExercise(opt); }}
@@ -541,8 +544,8 @@ function ExerciseCard({
                           className="w-full h-full object-contain p-0.5"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gray-700 text-xl">
-                          {MUSCLE_ICONS[opt.muscle_group] || '💪'}
+                        <div className="w-full h-full flex items-center justify-center bg-gray-700">
+                          <OptIcon className="w-5 h-5 text-gray-300" />
                         </div>
                       )}
                     </div>
@@ -551,7 +554,8 @@ function ExerciseCard({
                       <div className="text-xs opacity-60 mt-0.5">{opt.name_en}</div>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -609,7 +613,7 @@ function SetRow({ setLog, setIndex, exerciseId, isActiveSet, onWeightFocus, onWe
     <div className={`grid grid-cols-[2rem_1fr_1fr_2.5rem] gap-2 items-center rounded-xl px-1 py-1 transition-all duration-200 ${saved ? 'opacity-90' : ''} ${isActiveSet ? 'bg-blue-500/5 ring-1 ring-blue-500/40' : ''}`}>
       {/* Set number */}
       <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 ${is_pr ? 'bg-yellow-600/40 text-yellow-300' : saved ? 'bg-green-800/40 text-green-400' : 'bg-gray-800 text-gray-400'}`}>
-        {is_pr ? '🏆' : saved ? '✓' : set_number}
+        {is_pr ? <Trophy className="w-4 h-4" /> : saved ? <Check className="w-4 h-4" /> : set_number}
       </div>
 
       {/* Weight input */}
@@ -650,7 +654,7 @@ function SetRow({ setLog, setIndex, exerciseId, isActiveSet, onWeightFocus, onWe
             : 'bg-blue-600 text-white active:bg-blue-700'
         }`}
       >
-        {saved ? '✓' : '›'}
+        {saved ? <Check className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
       </button>
     </div>
   );
